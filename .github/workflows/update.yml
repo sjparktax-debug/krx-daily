@@ -1,0 +1,30 @@
+name: update
+on:
+  schedule:
+    - cron: '30 20 * * 0-4'  # 05:30 KST Mon-Fri
+    - cron: '50 21 * * 0-4'  # 06:50 KST Mon-Fri (backup before the 08:17 morning check)
+    - cron: '30 12 * * 1-5'  # 21:30 KST Mon-Fri (after after-hours trading ends)
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: update
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node fetch.mjs
+      - name: publish to data branch
+        run: |
+          cd out
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "data $(date -u +%FT%TZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
