@@ -1,16 +1,21 @@
 name: open
 on:
   schedule:
-    - cron: '17 23 * * 0-4'  # 08:17 KST Mon-Fri. The script waits until 09:05:20 KST.
+    # Target snapshot 09:01:30 KST; the script sleeps until then. Scheduled runs start early
+    # because GitHub delays them: 12-07..11 actually started 08:56, 09:06, 09:14, 09:22, 09:19 KST.
+    - cron: '30 22 * * 0-4'  # 07:30 KST Mon-Fri (main trigger)
+    - cron: '40 23 * * 0-4'  # 08:40 KST Mon-Fri (backup; skips if the snapshot is already published)
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
   group: open
+  cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # 2 h wait cap in open.mjs + ~15 min of collection.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,6 +24,8 @@ jobs:
       - run: node open.mjs
       - name: publish to open branch
         run: |
+          # open.mjs writes out/open.json only when it has a usable snapshot for today.
+          if [ ! -f out/open.json ]; then echo "no snapshot to publish"; exit 0; fi
           cd out
           git init -q -b open
           git config user.name "github-actions[bot]"
