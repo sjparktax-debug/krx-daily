@@ -2,14 +2,15 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36';
+const REQUEST_TIMEOUT_MS = 15000; // per request, so one slow endpoint cannot use up the 40 min job timeout
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const kstNow = () => new Date(Date.now() + 9 * 3600 * 1000);
 
-async function get(url, headers = {}, tries = 4) {
+async function get(url, headers = {}, tries = 4, timeoutMs = REQUEST_TIMEOUT_MS) {
   let last;
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(url, { headers: { 'User-Agent': UA, ...headers } });
+      const r = await fetch(url, { headers: { 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(timeoutMs) });
       if (r.ok) return r;
       last = new Error('HTTP ' + r.status);
     } catch (e) { last = e; }
