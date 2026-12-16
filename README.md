@@ -17,6 +17,8 @@ KOSPI/KOSDAQ daily OHLCV snapshot (auto-updated)
 
 `open` only publishes a snapshot it can trust: a run that starts more than 2 hours before 09:01:30 gives up, and a run that finds 0 trades or an incomplete snapshot (fewer than half the listings, or more than 20% without daily bars) exits without touching the published `open.json`. A backup or manual run that finds a usable snapshot for the same day already published does nothing.
 
+Because the opening snapshot is time-critical, each quote request is capped at 5 s (2 tries) and collection stops taking new listings after 10 minutes (`OPEN_BUDGET_MIN`). A circuit breaker per source skips Daum (or Naver) as soon as more than half of its last ~20 requests fail, falling back to the other source immediately and probing once every 30 s, so a down or throttled source cannot turn the run into hours of retries.
+
 ## Tests
 
     node --test test/
