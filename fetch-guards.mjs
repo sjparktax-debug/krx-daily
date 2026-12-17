@@ -1,6 +1,41 @@
 // Pure decision helpers for fetch.mjs. No I/O in here, so every rule can be unit-tested
 // (see test/fetch-guards.test.mjs).
 
+// --- Request policy for the daily update (fetch.mjs) ---
+// update has a 30-minute budget for ~4,300 listings, and each response carries 300 daily bars
+// (20 KB+), much more than open.mjs's 2-day quote. While a source looks healthy a request may
+// take up to 10 s with 2 tries; while the circuit breaker has marked it degraded it gets a
+// single 5 s probe.
+export const FETCH_REQUEST_TIMEOUT_MS = 10000;
+export const FETCH_PROBE_TIMEOUT_MS = 5000;
+export const FETCH_NORMAL_TRIES = 2;
+export const FETCH_PROBE_TRIES = 1;
+export const FETCH_RETRY_BACKOFF_MS = 300;
+
+// ~4,300 listings at 16 workers: a healthy Daum run stays a few minutes, and a full Naver
+// fallback (about 1 s per listing) finishes in roughly 5 minutes, well inside the budget.
+export const FETCH_WORKERS = 16;
+
+// Request options for a source call, matching SourceHealth.acquire()'s 'normal' / 'probe'.
+export function fetchRequestOpts(mode) {
+  return mode === 'probe'
+    ? { tries: FETCH_PROBE_TRIES, timeoutMs: FETCH_PROBE_TIMEOUT_MS }
+    : { tries: FETCH_NORMAL_TRIES, timeoutMs: FETCH_REQUEST_TIMEOUT_MS };
+}
+
+// Backoff before each retry. There is no sleep after the last attempt: the old loop slept
+// 600..2400 ms even after giving up, which added up across thousands of failing listings.
+export function retryDelays(tries, backoffMs = FETCH_RETRY_BACKOFF_MS) {
+  return Array.from({ length: Math.max(0, tries - 1) }, (_, i) => backoffMs * (i + 1));
+}
+
+// A 4xx answer other than 408/429 means the source does not serve this listing (Daum answers
+// 400 for every ETN code). It will not change on a retry and says nothing about whether the
+// source is up, so it is neither retried nor counted against the source's health.
+export function isMissingListingStatus(status) {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 // KRX regular session ends at 15:30 KST; after-hours single-price trading runs until 18:00.
 export const REGULAR_CLOSE_KST = { hour: 15, minute: 30 };
 export const AFTER_HOURS_CLOSE_KST = { hour: 18, minute: 0 };

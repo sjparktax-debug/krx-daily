@@ -100,6 +100,29 @@ test('source-health: the sliding window forgets old failures once it is full', (
   assert.equal(h.degraded, false);
 });
 
+test('source-health: abstain ignores a listing the source does not carry (Daum 400 for ETNs)', () => {
+  const { h } = make();
+  for (let i = 0; i < 30; i++) {
+    assert.equal(h.acquire(), 'normal');
+    h.abstain('normal');
+  }
+  assert.equal(h.degraded, false);
+  assert.equal(h.results.length, 0); // it is not counted as either success or failure
+});
+
+test('source-health: a probe that lands on a missing listing keeps the source degraded and frees the probe slot', () => {
+  const { h, advance } = make();
+  for (let i = 0; i < 10; i++) {
+    h.acquire();
+    h.record(false);
+  }
+  advance(30000);
+  assert.equal(h.acquire(), 'probe');
+  h.abstain('probe');
+  assert.equal(h.degraded, true); // nothing showed the source is back
+  assert.equal(h.acquire(), 'probe'); // the slot was freed, so the next listing probes right away
+});
+
 test('source-health: the cooldown is configurable', () => {
   const { h, advance } = make({ cooldownMs: 5000 });
   for (let i = 0; i < 10; i++) {
