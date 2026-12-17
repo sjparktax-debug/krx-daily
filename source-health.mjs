@@ -43,6 +43,14 @@ export class SourceHealth {
     return 'skip';
   }
 
+  // The source answered, but this listing is one it does not carry (e.g. Daum's HTTP 400 for
+  // every ETN). The source itself is reachable, yet the sample says nothing about its health:
+  // in normal mode the sample is ignored; a probe that lands on such a listing frees the probe
+  // slot (without clearing the degradation) so the next listing can probe right away.
+  abstain(mode = 'normal') {
+    if (mode === 'probe') this.probeInFlight = false;
+  }
+
   record(ok, mode = 'normal') {
     const now = this.now();
     if (mode === 'probe') {

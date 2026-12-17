@@ -1,7 +1,19 @@
 // Unit tests for the fetch.mjs guards: node --test test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { kstMinuteOfDay, todayBarFinal, finalRows } from '../fetch-guards.mjs';
+import {
+  kstMinuteOfDay,
+  todayBarFinal,
+  finalRows,
+  fetchRequestOpts,
+  retryDelays,
+  isMissingListingStatus,
+  FETCH_REQUEST_TIMEOUT_MS,
+  FETCH_PROBE_TIMEOUT_MS,
+  FETCH_NORMAL_TRIES,
+  FETCH_PROBE_TRIES,
+  FETCH_WORKERS,
+} from '../fetch-guards.mjs';
 
 // A real epoch timestamp for 2026-12-16 (Wed) h:mm KST.
 const kstAt = (h, m) => Date.UTC(2026, 11, 16, h, m) - 9 * 3600 * 1000;
@@ -69,4 +81,30 @@ test('finalRows: naver today bar follows the after-hours cutoff', () => {
 test('finalRows: a future-dated bar and a bar without a close are dropped', () => {
   const rows = [row('20261215', 110, 20), row('20261217', 130, 40), row('20261214', 0, 0)];
   assert.deepEqual(finalRows(rows, { today, nowMs: kstAt(21, 30) }).map((r) => r[0]), ['20261215']);
+});
+
+test('fetchRequestOpts: a healthy source gets 10 s x 2, a probe one 5 s attempt', () => {
+  assert.deepEqual(fetchRequestOpts('normal'), { tries: FETCH_NORMAL_TRIES, timeoutMs: FETCH_REQUEST_TIMEOUT_MS });
+  assert.deepEqual(fetchRequestOpts('probe'), { tries: FETCH_PROBE_TRIES, timeoutMs: FETCH_PROBE_TIMEOUT_MS });
+  assert.deepEqual(fetchRequestOpts(undefined), { tries: 2, timeoutMs: 10000 });
+  // A daily update must finish ~4,300 listings inside the 30 min budget even on the fallback.
+  assert.ok(FETCH_WORKERS >= 12);
+});
+
+test('retryDelays: backoff only between attempts, never after the last one', () => {
+  assert.deepEqual(retryDelays(1), []);
+  assert.deepEqual(retryDelays(2), [300]);
+  assert.deepEqual(retryDelays(3, 100), [100, 200]);
+  assert.deepEqual(retryDelays(0), []);
+});
+
+test('isMissingListingStatus: Daum 400 for ETNs is a missing listing; throttling and server errors are not', () => {
+  assert.equal(isMissingListingStatus(400), true);
+  assert.equal(isMissingListingStatus(404), true);
+  assert.equal(isMissingListingStatus(408), false);
+  assert.equal(isMissingListingStatus(429), false);
+  assert.equal(isMissingListingStatus(500), false);
+  assert.equal(isMissingListingStatus(503), false);
+  assert.equal(isMissingListingStatus(200), false);
+  assert.equal(isMissingListingStatus(undefined), false);
 });
